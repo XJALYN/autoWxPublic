@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoWeChat · 激活码生成器</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      background: #0a0a0c;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: #141418;
+      border: 1px solid #1f2937;
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #5e6ad2 0%, #4338ca 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+    .header p {
+      margin: 2px 0 0;
+      font-size: 0.75rem;
+      color: #6b7280;
+    }
+    .intro {
+      font-size: 0.875rem;
+      color: #9ca3af;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .intro strong { color: #a5b4fc; font-weight: 500; }
+    .section { margin-bottom: 20px; }
+    .label {
+      display: block;
+      font-size: 0.75rem;
+      color: #6b7280;
+      margin-bottom: 6px;
+    }
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 10px;
+      background: #0e0e10;
+      border-radius: 8px;
+      padding: 4px;
+    }
+    .tab {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: #9ca3af;
+      font-size: 0.75rem;
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab:hover { color: #e5e7eb; }
+    .tab.active {
+      background: #232329;
+      color: #fff;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .file-drop {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 20px;
+      border: 1px dashed #374151;
+      border-radius: 8px;
+      background: #0e0e10;
+      color: #9ca3af;
+      font-size: 0.8125rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .file-drop:hover, .file-drop.dragover {
+      border-color: #5e6ad2;
+      background: #12121a;
+    }
+    .file-drop input { display: none; }
+    input[type="text"], textarea {
+      width: 100%;
+      background: #0e0e10;
+      border: 1px solid #1f2937;
+      border-radius: 8px;
+      color: #fff;
+      padding: 10px 12px;
+      font-size: 0.875rem;
+      transition: border-color 0.15s;
+    }
+    input[type="text"]:focus, textarea:focus {
+      outline: none;
+      border-color: #5e6ad2;
+    }
+    textarea {
+      min-height: 100px;
+      resize: vertical;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.75rem;
+      line-height: 1.5;
+    }
+    input[type="text"]::placeholder, textarea::placeholder { color: #4b5563; }
+    .key-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 0.75rem;
+      min-height: 1.25rem;
+    }
+    .key-status.ok { color: #4ade80; }
+    .key-status.err { color: #f87171; }
+    .key-status.pending { color: #6b7280; }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .btn-primary {
+      width: 100%;
+      height: 40px;
+      border: none;
+      border-radius: 8px;
+      background: #5e6ad2;
+      color: #fff;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover:not(:disabled) { background: #6b7bf2; }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary {
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid #374151;
+      border-radius: 8px;
+      background: transparent;
+      color: #d1d5db;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      flex-shrink: 0;
+    }
+    .btn-secondary:hover { background: #232329; color: #fff; }
+    .btn-secondary.copied { border-color: #4ade80; color: #4ade80; }
+    .error {
+      margin-top: 10px;
+      font-size: 0.8125rem;
+      color: #f87171;
+      min-height: 1.25rem;
+    }
+    .result {
+      margin-top: 24px;
+      padding-top: 24px;
+      border-top: 1px solid #1f2937;
+      display: none;
+    }
+    .result.visible { display: block; }
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .result-header .label { margin: 0; }
+    .verify-badge {
+      font-size: 0.6875rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(74, 222, 128, 0.12);
+      color: #4ade80;
+      border: 1px solid rgba(74, 222, 128, 0.25);
+    }
+    .code-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .code-box {
+      flex: 1;
+      min-width: 0;
+      padding: 12px;
+      background: #0e0e10;
+      border: 1px solid #1f2937;
+      border-radius: 8px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.6875rem;
+      line-height: 1.6;
+      color: #a5b4fc;
+      word-break: break-all;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .meta-item {
+      padding: 10px 12px;
+      background: #0e0e10;
+      border: 1px solid #1f2937;
+      border-radius: 8px;
+    }
+    .meta-item .meta-label {
+      font-size: 0.6875rem;
+      color: #6b7280;
+      margin-bottom: 4px;
+    }
+    .meta-item .meta-value {
+      font-size: 0.8125rem;
+      color: #e5e7eb;
+      font-variant-numeric: tabular-nums;
+    }
+    .warn {
+      margin-top: 24px;
+      padding: 12px;
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.2);
+      border-radius: 8px;
+      font-size: 0.75rem;
+      color: #fbbf24;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="logo" aria-hidden="true">AW</div>
+      <div>
+        <h1>激活码生成器</h1>
+        <p>管理员专用 · AutoWeChat</p>
+      </div>
+    </div>
+
+    <p class="intro">
+      加载私钥后，输入用户提供的设备 ID，一键生成签名激活码。激活码自签发起 <strong>7 天内</strong>有效，且与设备绑定。
+    </p>
+
+    <div class="section">
+      <span class="label">私钥 (Ed25519 PKCS#8 PEM)</span>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="file" role="tab" aria-selected="true">选择文件</button>
+        <button type="button" class="tab" data-tab="paste" role="tab" aria-selected="false">粘贴 PEM</button>
+      </div>
+      <div id="panel-file" class="panel active" role="tabpanel">
+        <label class="file-drop" id="file-drop">
+          <input id="private-key-file" type="file" accept=".pem,.key,text/plain" />
+          <span id="file-label">点击或拖放 <code>activation-private.pem</code></span>
+        </label>
+      </div>
+      <div id="panel-paste" class="panel" role="tabpanel">
+        <textarea id="private-key-paste" placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----"></textarea>
+      </div>
+      <div id="key-status" class="key-status pending"><span class="dot"></span><span>尚未加载私钥</span></div>
+    </div>
+
+    <div class="section">
+      <label class="label" for="device-id">设备 ID</label>
+      <input id="device-id" type="text" placeholder="用户应用内显示的设备 ID" autocomplete="off" spellcheck="false" />
+    </div>
+
+    <button id="generate-btn" type="button" class="btn-primary" disabled>生成激活码</button>
+    <div id="error" class="error"></div>
+
+    <div id="result" class="result">
+      <div class="result-header">
+        <span class="label">激活码</span>
+        <span id="verify-badge" class="verify-badge" hidden>签名验证通过</span>
+      </div>
+      <div class="code-row">
+        <div id="output" class="code-box"></div>
+        <button type="button" id="copy-btn" class="btn-secondary">复制</button>
+      </div>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <div class="meta-label">签发时间</div>
+          <div id="meta-issued" class="meta-value">—</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">激活截止（7 天）</div>
+          <div id="meta-expires" class="meta-value">—</div>
+        </div>
+      </div>
+    </div>
+
+    <p class="warn">私钥仅保存在本地浏览器内存，不会上传。切勿将私钥提交到代码仓库或发送给用户。</p>
+  </div>
+
+  <script src="activation-crypto-browser.js"></script>
+  <script>
+    const {
+      ACTIVATION_WINDOW_MS,
+      importPrivateKeyFromPem,
+      importPublicKeyFromSpkiB64,
+      createActivationCode,
+      verifyActivation,
+    } = window.ActivationCryptoBrowser;
+
+    const PUBLIC_KEY_SPKI_B64 = 'MCowBQYDK2VwAyEAdQSvedDa73mj2KxkpySN+FC8xcQG/naF2/SZjMBcAZ0=';
+
+    let privateKeyCrypto = null;
+    let publicKeyCrypto = null;
+    let lastCode = '';
+
+    const els = {
+      tabs: document.querySelectorAll('.tab'),
+      panelFile: document.getElementById('panel-file'),
+      panelPaste: document.getElementById('panel-paste'),
+      fileInput: document.getElementById('private-key-file'),
+      fileDrop: document.getElementById('file-drop'),
+      fileLabel: document.getElementById('file-label'),
+      keyPaste: document.getElementById('private-key-paste'),
+      keyStatus: document.getElementById('key-status'),
+      deviceId: document.getElementById('device-id'),
+      generateBtn: document.getElementById('generate-btn'),
+      error: document.getElementById('error'),
+      result: document.getElementById('result'),
+      output: document.getElementById('output'),
+      copyBtn: document.getElementById('copy-btn'),
+      metaIssued: document.getElementById('meta-issued'),
+      metaExpires: document.getElementById('meta-expires'),
+      verifyBadge: document.getElementById('verify-badge'),
+    };
+
+    function setKeyStatus(text, type) {
+      els.keyStatus.className = `key-status ${type}`;
+      els.keyStatus.innerHTML = `<span class="dot"></span><span>${text}</span>`;
+      els.generateBtn.disabled = type !== 'ok';
+    }
+
+    function formatDateTime(ts) {
+      return new Date(ts).toLocaleString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+    }
+
+    async function loadPrivateKey(pemText) {
+      privateKeyCrypto = null;
+      const trimmed = String(pemText || '').trim();
+      if (!trimmed) {
+        setKeyStatus('尚未加载私钥', 'pending');
+        return;
+      }
+      try {
+        privateKeyCrypto = await importPrivateKeyFromPem(trimmed);
+        setKeyStatus('私钥已加载，可以生成激活码', 'ok');
+        els.error.textContent = '';
+      } catch {
+        setKeyStatus('无法解析私钥，请确认是 Ed25519 PKCS#8 PEM', 'err');
+      }
+    }
+
+    async function ensurePublicKey() {
+      if (!publicKeyCrypto) {
+        publicKeyCrypto = await importPublicKeyFromSpkiB64(PUBLIC_KEY_SPKI_B64);
+      }
+      return publicKeyCrypto;
+    }
+
+    els.tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.tab;
+        els.tabs.forEach((t) => {
+          t.classList.toggle('active', t === tab);
+          t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+        });
+        els.panelFile.classList.toggle('active', target === 'file');
+        els.panelPaste.classList.toggle('active', target === 'paste');
+      });
+    });
+
+    els.fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) {
+        els.fileLabel.textContent = '点击或拖放 activation-private.pem';
+        await loadPrivateKey('');
+        return;
+      }
+      els.fileLabel.textContent = file.name;
+      await loadPrivateKey(await file.text());
+    });
+
+    ['dragenter', 'dragover'].forEach((ev) => {
+      els.fileDrop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        els.fileDrop.classList.add('dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach((ev) => {
+      els.fileDrop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        els.fileDrop.classList.remove('dragover');
+      });
+    });
+    els.fileDrop.addEventListener('drop', async (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      els.fileLabel.textContent = file.name;
+      await loadPrivateKey(await file.text());
+    });
+
+    let pasteTimer;
+    els.keyPaste.addEventListener('input', () => {
+      clearTimeout(pasteTimer);
+      pasteTimer = setTimeout(() => loadPrivateKey(els.keyPaste.value), 300);
+    });
+
+    els.generateBtn.addEventListener('click', async () => {
+      els.error.textContent = '';
+      els.verifyBadge.hidden = true;
+      els.result.classList.remove('visible');
+
+      const deviceId = els.deviceId.value.trim();
+      if (!privateKeyCrypto) {
+        els.error.textContent = '请先加载私钥';
+        return;
+      }
+      if (!deviceId) {
+        els.error.textContent = '请输入设备 ID';
+        return;
+      }
+
+      els.generateBtn.disabled = true;
+      els.generateBtn.textContent = '生成中…';
+
+      try {
+        const issuedAt = Date.now();
+        const code = await createActivationCode(privateKeyCrypto, deviceId, issuedAt);
+        const expiresAt = issuedAt + ACTIVATION_WINDOW_MS;
+
+        lastCode = code;
+        els.output.textContent = code;
+        els.metaIssued.textContent = formatDateTime(issuedAt);
+        els.metaExpires.textContent = formatDateTime(expiresAt);
+        els.result.classList.add('visible');
+
+        const pubKey = await ensurePublicKey();
+        const check = await verifyActivation(pubKey, code, deviceId);
+        if (check.ok) {
+          els.verifyBadge.hidden = false;
+        }
+      } catch (err) {
+        els.error.textContent = err.message || '生成失败';
+      } finally {
+        els.generateBtn.disabled = !privateKeyCrypto;
+        els.generateBtn.textContent = '生成激活码';
+      }
+    });
+
+    els.copyBtn.addEventListener('click', async () => {
+      if (!lastCode) return;
+      try {
+        await navigator.clipboard.writeText(lastCode);
+        els.copyBtn.textContent = '已复制';
+        els.copyBtn.classList.add('copied');
+        setTimeout(() => {
+          els.copyBtn.textContent = '复制';
+          els.copyBtn.classList.remove('copied');
+        }, 2000);
+      } catch {
+        els.error.textContent = '复制失败，请手动选择复制';
+      }
+    });
+
+    els.deviceId.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !els.generateBtn.disabled) els.generateBtn.click();
+    });
+  </script>
+</body>
+</html>

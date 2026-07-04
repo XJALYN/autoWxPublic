@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoWeChat · 公众号自动化</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="css/tailwind.css" />
+  <style>
+    * { font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0e0e10; }
+    ::-webkit-scrollbar-thumb { background: #34343a; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #5e6ad2; }
+    .panel { display: none; }
+    .panel.active { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
+    .nav-item.active { background: #232329; color: #fff; border-color: #5e6ad2; }
+    .log-line { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+    @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .pulse-dot { animation: pulse-dot 1.5s ease-in-out infinite; }
+    .workflow-pipeline {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.5rem;
+      align-items: stretch;
+    }
+    .workflow-step {
+      min-width: 0;
+      overflow: hidden;
+    }
+    .workflow-step::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: -12px;
+      width: 24px;
+      height: 1px;
+      background: #34343a;
+    }
+    .workflow-step:last-child::after { display: none; }
+    .step-detail-card { border: 1px solid #27272a; border-radius: 8px; background: #0e0e10; overflow: hidden; }
+    .step-detail-card summary { cursor: pointer; list-style: none; }
+    .step-detail-card summary::-webkit-details-marker { display: none; }
+    .step-detail-card[open] summary { border-bottom: 1px solid #27272a; }
+    .truncate-expand { max-height: 3.6em; overflow: hidden; position: relative; }
+    .truncate-expand.expanded { max-height: none; }
+    #article-detail-panel { transform: translateX(100%); transition: transform 0.25s ease; }
+    #article-detail-panel.open { transform: translateX(0); }
+    #article-panel-backdrop { opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+    #article-panel-backdrop.open { opacity: 1; pointer-events: auto; }
+    .task-row-expandable { cursor: pointer; }
+    .task-row-expandable:hover { background: #232329; }
+    .settings-tab.active { color: #fff; border-color: #5e6ad2; background: #232329; }
+    .collection-source-tab.active { color: #fff; border-color: #5e6ad2; background: #232329; }
+    .tasks-tab.active { color: #fff; border-color: #5e6ad2; background: #232329; }
+    #collection-sources-category-tabs { -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+    #tasks-section-tabs {
+      flex-shrink: 0;
+      min-height: min-content;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+    }
+    .settings-pane { display: none; }
+    .settings-pane.active { display: block; }
+    .tasks-pane { display: none; }
+    .tasks-pane.active { display: block; }
+    .toggle-track { transition: background 0.2s; }
+    .toggle-track.on { background: #5e6ad2; }
+    .toggle-thumb { transition: transform 0.2s; }
+    .toggle-track.on .toggle-thumb { transform: translateX(16px); }
+    .time-chip input:checked + span { background: rgba(94, 106, 210, 0.2); border-color: #5e6ad2; color: #fff; }
+    .weekday-chip input:checked + span { background: #5e6ad2; color: #fff; border-color: #5e6ad2; }
+    .model-block.disabled { opacity: 0.45; pointer-events: none; }
+    .scheduler-body.disabled { opacity: 0.45; pointer-events: none; }
+    /* AI Assistant */
+    #ai-fab { transition: transform 0.2s, box-shadow 0.2s; }
+    #ai-fab:hover { transform: scale(1.05); box-shadow: 0 8px 24px rgba(94, 106, 210, 0.35); }
+    #ai-fab.open { transform: scale(0.95); }
+    #ai-panel { transform: translateX(100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    #ai-panel.open { transform: translateX(0); }
+    #ai-backdrop { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+    #ai-backdrop.open { opacity: 1; pointer-events: auto; }
+    .ai-msg { animation: ai-fade-in 0.25s ease-out; }
+    @keyframes ai-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .ai-chip { transition: all 0.15s; }
+    .ai-chip:hover { background: rgba(94, 106, 210, 0.15); border-color: #5e6ad2; color: #fff; }
+    .ai-typing span { animation: ai-dot 1.2s infinite; }
+    .ai-typing span:nth-child(2) { animation-delay: 0.2s; }
+    .ai-typing span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes ai-dot { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
+    .toast { opacity: 0; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s; }
+    .toast.toast-visible { opacity: 1; transform: translateY(0); }
+    .accounts-table-wrap { -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+    .account-action-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; font-weight: 500;
+      border-radius: 0.5rem; border: 1px solid transparent; white-space: nowrap;
+      transition: color 0.2s, background 0.2s, border-color 0.2s;
+    }
+    .account-action-btn--ghost { color: #9ca3af; background: transparent; }
+    .account-action-btn--ghost:hover { color: #fff; background: #232329; }
+    .account-action-btn--accent { color: #5e6ad2; background: rgba(94, 106, 210, 0.08); border-color: rgba(94, 106, 210, 0.2); }
+    .account-action-btn--accent:hover { color: #6b7bf2; background: rgba(94, 106, 210, 0.15); }
+    .account-action-btn--warn { color: #facc15; background: rgba(234, 179, 8, 0.08); border-color: rgba(234, 179, 8, 0.2); }
+    .account-action-btn--warn:hover { color: #fde047; background: rgba(234, 179, 8, 0.15); }
+    .account-action-btn--danger { color: #9ca3af; background: transparent; }
+    .account-action-btn--danger:hover { color: #f87171; background: rgba(239, 68, 68, 0.08); }
+    /* Activation gate — Linear Style (minimal dark) */
+    #activation-gate { color-scheme: dark; }
+    .activation-vignette {
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse 80% 70% at 50% 45%, transparent 0%, #0e0e10 72%);
+    }
+    .activation-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(ellipse 75% 65% at 50% 45%, black 10%, transparent 75%);
+      -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 45%, black 10%, transparent 75%);
+      animation: activation-grid-pulse 10s ease-in-out infinite;
+    }
+    @keyframes activation-grid-pulse {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 0.65; }
+    }
+    .activation-orb {
+      position: absolute; border-radius: 50%; filter: blur(80px); pointer-events: none;
+    }
+    .activation-orb-1 {
+      width: 420px; height: 420px; top: -18%; left: -12%;
+      background: rgba(94, 106, 210, 0.14);
+      animation: activation-drift-1 22s ease-in-out infinite;
+    }
+    .activation-orb-2 {
+      width: 360px; height: 360px; bottom: -16%; right: -10%;
+      background: rgba(94, 106, 210, 0.1);
+      animation: activation-drift-2 26s ease-in-out infinite;
+    }
+    .activation-orb-3 {
+      width: 280px; height: 280px; top: 42%; left: 58%;
+      background: rgba(107, 123, 242, 0.08);
+      animation: activation-drift-3 18s ease-in-out infinite;
+    }
+    @keyframes activation-drift-1 {
+      0%, 100% { transform: translate(0, 0); opacity: 0.7; }
+      50% { transform: translate(32px, 24px); opacity: 0.9; }
+    }
+    @keyframes activation-drift-2 {
+      0%, 100% { transform: translate(0, 0); opacity: 0.65; }
+      50% { transform: translate(-28px, -20px); opacity: 0.85; }
+    }
+    @keyframes activation-drift-3 {
+      0%, 100% { transform: translate(0, 0); opacity: 0.5; }
+      50% { transform: translate(-24px, 16px); opacity: 0.75; }
+    }
+    @keyframes activation-card-in {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .activation-card { animation: activation-card-in 0.4s ease-out both; }
+    #activation-code-input {
+      background-color: #0e0e10;
+      color: #ffffff;
+      caret-color: #ffffff;
+      border: 1px solid rgb(31 41 55);
+      -webkit-appearance: none;
+      appearance: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #activation-code-input::placeholder { color: rgb(107 114 128); }
+    #activation-code-input:focus {
+      border-color: #5e6ad2;
+      box-shadow: 0 0 0 1px rgba(94, 106, 210, 0.2);
+      outline: none;
+    }
+    #activation-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+    #activation-status { text-align: center; transition: opacity 0.25s; }
+    #activation-status:not(:empty) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.5rem;
+      font-size: 0.8125rem;
+      line-height: 1.25rem;
+      animation: activation-status-in 0.25s ease-out both;
+    }
+    #activation-status.text-green-400:not(:empty) {
+      color: #4ade80;
+      background: rgba(74, 222, 128, 0.08);
+      border: 1px solid rgba(74, 222, 128, 0.18);
+    }
+    #activation-status.text-red-400:not(:empty) {
+      color: #f87171;
+      background: rgba(248, 113, 113, 0.08);
+      border: 1px solid rgba(248, 113, 113, 0.18);
+    }
+    #activation-status.text-gray-400:not(:empty) {
+      color: #9ca3af;
+      background: rgba(35, 35, 41, 0.6);
+      border: 1px solid rgb(31 41 55);
+    }
+    @keyframes activation-status-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .activation-orb, .activation-grid { animation: none !important; }
+      .activation-card, #activation-status:not(:empty) { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-[#0a0a0c] text-white min-h-screen overflow-hidden">
+
+  <!-- 软件激活 -->
+  <div id="activation-gate" class="fixed inset-0 z-[100] flex items-center justify-center bg-[#0e0e10] p-6 md:p-8 overflow-hidden">
+    <div class="absolute inset-0 pointer-events-none" aria-hidden="true">
+      <div class="activation-orb activation-orb-1"></div>
+      <div class="activation-orb activation-orb-2"></div>
+      <div class="activation-orb activation-orb-3"></div>
+      <div class="activation-grid"></div>
+      <div class="activation-vignette"></div>
+    </div>
+
+    <div class="activation-card relative w-full max-w-md bg-[#1a1a1e] rounded-lg border border-gray-800 p-6 md:p-8">
+      <header class="flex items-start gap-4 mb-6">
+        <div class="w-11 h-11 rounded-lg bg-[#232329] border border-gray-800 flex items-center justify-center shrink-0 p-2">
+          <img src="icons/app-icon-32.png" alt="AutoWeChat" class="w-full h-full rounded-md object-cover" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-xl font-semibold tracking-tight text-white">软件激活</h1>
+            <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-[#5e6ad2]/10 text-[#5e6ad2]">授权验证</span>
+          </div>
+          <p class="text-sm text-gray-400 mt-1">使用前需完成设备授权</p>
+        </div>
+      </header>
+
+      <ol class="space-y-2 mb-6 rounded-lg border border-gray-800 bg-[#0e0e10] p-4">
+        <li class="flex gap-3 text-sm text-gray-400 leading-relaxed">
+          <span class="shrink-0 w-5 h-5 flex items-center justify-center rounded-md bg-[#232329] text-[#5e6ad2] text-xs font-semibold">1</span>
+          <span>复制设备 ID 并发送给管理员</span>
+        </li>
+        <li class="flex gap-3 text-sm text-gray-400 leading-relaxed">
+          <span class="shrink-0 w-5 h-5 flex items-center justify-center rounded-md bg-[#232329] text-[#5e6ad2] text-xs font-semibold">2</span>
+          <span>粘贴激活码并在签发后 <span class="text-[#5e6ad2] font-medium">7 天内</span> 完成验证</span>
+        </li>
+      </ol>
+
+      <section class="mb-5">
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <label for="activation-device-id" class="text-xs font-medium text-gray-500">设备 ID</label>
+          <button type="button" id="activation-copy-device" class="shrink-0 h-7 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200">
+            <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            复制
+          </button>
+        </div>
+        <div class="rounded-lg border border-gray-800 bg-[#0e0e10] p-3">
+          <code id="activation-device-id" class="block w-full text-sm text-[#5e6ad2] font-mono break-all leading-relaxed select-all">加载中…</code>
+        </div>
+      </section>
+
+      <section class="mb-6">
+        <label for="activation-code-input" class="text-xs font-medium text-gray-500 block mb-2">激活码</label>
+        <textarea id="activation-code-input" rows="3" placeholder="粘贴管理员提供的激活码…" class="w-full px-3 py-2.5 rounded-lg font-mono text-xs leading-relaxed resize-none focus:outline-none focus:border-[#5e6ad2] focus:ring-1 focus:ring-[#5e6ad2]/20"></textarea>
+      </section>
+
+      <button type="button" id="activation-submit" class="w-full h-11 px-5 font-medium rounded-lg inline-flex items-center justify-center gap-2 bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] transition-all duration-200">激活软件</button>
+      <p id="activation-status" class="text-sm text-gray-400 mt-3 min-h-[1.25rem]" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <!-- 桌面窗口框架 -->
+  <div id="app-shell" class="hidden flex flex-col h-screen border border-gray-800/80 rounded-xl m-2 overflow-hidden shadow-2xl shadow-black/40">
+
+    <!-- 标题栏 -->
+    <header class="flex items-center justify-between bg-[#1a1a1e] border-b border-gray-800 px-4 h-10 shrink-0 select-none">
+      <div class="flex items-center gap-3">
+        <div class="flex gap-1.5">
+          <span class="w-3 h-3 rounded-lg bg-red-500/80"></span>
+          <span class="w-3 h-3 rounded-lg bg-yellow-500/80"></span>
+          <span class="w-3 h-3 rounded-lg bg-green-500/80"></span>
+        </div>
+        <span class="text-xs text-gray-500">公众号自动化软件 · Desktop All-in-One</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-gray-500">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-lg bg-green-400 pulse-dot"></span>
+          本地运行中
+        </span>
+        <span class="text-gray-700">|</span>
+        <span>SQLite · APScheduler</span>
+      </div>
+    </header>
+
+    <div class="flex flex-1 min-h-0">
+
+      <!-- 侧边栏 -->
+      <aside class="w-56 bg-[#0e0e10] border-r border-gray-800 flex flex-col shrink-0">
+        <div class="p-4 border-b border-gray-800">
+          <div class="flex items-center gap-2">
+            <img src="icons/app-icon-32.png" alt="AutoWeChat" class="w-8 h-8 rounded-lg object-cover" />
+            <div>
+              <div class="text-sm font-semibold tracking-tight text-white">AutoWeChat</div>
+              <div class="text-xs text-gray-500">v1.0</div>
+            </div>
+          </div>
+        </div>
+
+        <nav class="flex-1 p-3 space-y-1">
+          <button data-panel="dashboard" class="nav-item active w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-400 rounded-lg border border-transparent hover:bg-[#1a1a1e] hover:text-white transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+            仪表盘
+          </button>
+          <button data-panel="tasks" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-400 rounded-lg border border-transparent hover:bg-[#1a1a1e] hover:text-white transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+            任务监控
+          </button>
+          <button data-panel="accounts" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-400 rounded-lg border border-transparent hover:bg-[#1a1a1e] hover:text-white transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            账号管理
+          </button>
+          <button data-panel="articles" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-400 rounded-lg border border-transparent hover:bg-[#1a1a1e] hover:text-white transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+            文章库
+          </button>
+          <button data-panel="settings" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-400 rounded-lg border border-transparent hover:bg-[#1a1a1e] hover:text-white transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            系统设置
+          </button>
+          <button data-panel="logs" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-400 rounded-lg border border-transparent hover:bg-[#1a1a1e] hover:text-white transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            日志查看
+          </button>
+          <button data-panel="help" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-400 rounded-lg border border-transparent hover:bg-[#1a1a1e] hover:text-white transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            帮助中心
+          </button>
+        </nav>
+
+        <!-- 架构层级指示 -->
+        <div class="p-3 border-t border-gray-800">
+          <div class="text-[10px] uppercase tracking-wider text-gray-500 mb-2">架构层级</div>
+          <div class="space-y-1 text-[11px] text-gray-500">
+            <div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-lg bg-[#5e6ad2]"></span>表示层 UI</div>
+            <div class="flex items-center gap-1.5 pl-3"><span class="w-1 h-1 rounded-lg bg-gray-600"></span>业务逻辑</div>
+            <div class="flex items-center gap-1.5 pl-3"><span class="w-1 h-1 rounded-lg bg-gray-600"></span>本地存储</div>
+            <div class="flex items-center gap-1.5 pl-3"><span class="w-1 h-1 rounded-lg bg-gray-600"></span>外部接口</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 主内容区 -->
+      <main class="flex-1 flex flex-col min-w-0 bg-[#0e0e10]">
+
+        <!-- ========== 仪表盘 ========== -->
+        <section id="panel-dashboard" class="panel active flex-1 overflow-y-auto p-6">
+          <div class="flex items-start justify-between mb-6">
+            <div>
+              <h1 class="text-2xl font-semibold tracking-tight text-white">仪表盘</h1>
+              <p class="text-sm text-gray-400 mt-1">今日采集、生成与发布概览 · 本地一体化运行</p>
+            </div>
+            <div class="flex gap-2 items-center">
+              <select id="start-task-profile" class="h-9 px-3 text-sm rounded-lg bg-[#1a1a1e] text-white border border-gray-700 focus:outline-none focus:border-[#5e6ad2] max-w-[220px]">
+                <option value="">默认流水线</option>
+              </select>
+              <button id="btn-refresh-dashboard" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200 inline-flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                刷新
+              </button>
+              <button id="btn-start-task" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] transition-all duration-200 inline-flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                开始任务
+              </button>
+            </div>
+          </div>
+
+          <!-- KPI 卡片 -->
+          <div class="grid grid-cols-4 gap-4 mb-6">
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 hover:bg-[#232329] transition-all duration-200">
+              <div class="text-xs text-gray-500 mb-1">今日待发布</div>
+              <div class="text-3xl font-semibold tracking-tight text-white">12</div>
+              <div class="text-xs text-[#5e6ad2] mt-2">3 篇草稿待确认</div>
+            </div>
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 hover:bg-[#232329] transition-all duration-200">
+              <div class="text-xs text-gray-500 mb-1">今日已发布</div>
+              <div class="text-3xl font-semibold tracking-tight text-white">5</div>
+              <div class="text-xs text-green-400 mt-2">↑ 2 较昨日</div>
+            </div>
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 hover:bg-[#232329] transition-all duration-200">
+              <div class="text-xs text-gray-500 mb-1">今日采集</div>
+              <div class="text-3xl font-semibold tracking-tight text-white">47</div>
+              <div class="text-xs text-gray-500 mt-2">去重过滤 8 篇</div>
+            </div>
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 hover:bg-[#232329] transition-all duration-200">
+              <div class="text-xs text-gray-500 mb-1">系统资源</div>
+              <div class="text-3xl font-semibold tracking-tight text-white">38%</div>
+              <div class="text-xs text-yellow-400 mt-2">CPU · 并发 2/4</div>
+            </div>
+          </div>
+
+          <!-- 工作流编排 -->
+          <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-6 mb-6">
+            <h2 class="text-sm font-semibold tracking-tight text-white mb-4">工作流编排引擎</h2>
+            <div class="workflow-pipeline">
+              <div class="workflow-step relative bg-[#232329] rounded-lg border border-gray-800 p-4 text-center">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-1">① 采集触发器</div>
+                <div class="text-xs text-gray-400">定时 / 手动</div>
+                <div class="mt-2 inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-green-500/10 text-green-400">运行中</div>
+              </div>
+              <div class="workflow-step relative bg-[#232329] rounded-lg border border-gray-800 p-4 text-center">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-1">② 内容生成器</div>
+                <div class="text-xs text-gray-400">调用 LLM</div>
+                <div class="mt-2 inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-green-500/10 text-green-400">运行中</div>
+              </div>
+              <div class="workflow-step relative bg-[#232329] rounded-lg border border-gray-800 p-4 text-center">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-1">③ 封面生成器</div>
+                <div class="text-xs text-gray-400">HTML 模板渲染</div>
+                <div class="mt-2 inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-yellow-500/10 text-yellow-400">等待中</div>
+              </div>
+              <div class="workflow-step relative bg-[#232329] rounded-lg border border-gray-800 p-4 text-center">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-1">④ 质量检查器</div>
+                <div class="text-xs text-gray-400">敏感词 / 可读性</div>
+                <div class="mt-2 inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-yellow-500/10 text-yellow-400">等待中</div>
+              </div>
+              <div class="workflow-step relative bg-[#232329] rounded-lg border border-gray-800 p-4 text-center">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-1">⑤ 文末增强</div>
+                <div class="text-xs text-gray-400">关注卡 / 思维导图</div>
+                <div class="mt-2 inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-yellow-500/10 text-yellow-400">等待中</div>
+              </div>
+              <div class="workflow-step relative bg-[#232329] rounded-lg border border-gray-800 p-4 text-center">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-1">⑥ 发布执行器</div>
+                <div class="text-xs text-gray-400">多账号队列</div>
+                <div class="mt-2 inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-[#232329] text-gray-300">排队中</div>
+              </div>
+            </div>
+            <div id="workflow-live-detail" class="mt-4 space-y-2 hidden"></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <!-- 最近文章 -->
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold tracking-tight text-white">最近处理文章</h2>
+                <span class="text-xs text-gray-500">点击查看流水线 · SQLite</span>
+              </div>
+              <div class="space-y-3" id="recent-articles-list">
+                <div class="flex items-center justify-between py-2 border-b border-gray-800">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-sm text-white truncate">2026 年 AI 工具趋势：开发者必读</div>
+                    <div class="text-xs text-gray-500 mt-0.5">来源: RSS · TechCrunch</div>
+                  </div>
+                  <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-[#5e6ad2]/10 text-[#5e6ad2] ml-3 shrink-0">AI 改写完成</span>
+                </div>
+                <div class="flex items-center justify-between py-2 border-b border-gray-800">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-sm text-white truncate">微信生态运营策略深度解析</div>
+                    <div class="text-xs text-gray-500 mt-0.5">来源: 网页爬虫</div>
+                  </div>
+                  <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-green-500/10 text-green-400 ml-3 shrink-0">已发布</span>
+                </div>
+                <div class="flex items-center justify-between py-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-sm text-white truncate">本地 LLM 部署完全指南</div>
+                    <div class="text-xs text-gray-500 mt-0.5">来源: 公众号抓取</div>
+                  </div>
+                  <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-red-500/10 text-red-400 ml-3 shrink-0">敏感词拦截</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 外部接口状态 -->
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold tracking-tight text-white">外部接口状态</h2>
+                <span class="text-xs text-gray-500">External APIs</span>
+              </div>
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-lg bg-green-400"></span>
+                    <span class="text-sm text-gray-300">微信公众平台 API</span>
+                  </div>
+                  <span class="text-xs text-gray-500">延迟 120ms</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-lg bg-green-400"></span>
+                    <span class="text-sm text-gray-300">Ollama 本地 LLM</span>
+                  </div>
+                  <span class="text-xs text-gray-500">qwen2.5:7b</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-lg bg-yellow-400"></span>
+                    <span class="text-sm text-gray-300">代理 IP 池</span>
+                  </div>
+                  <span class="text-xs text-gray-500">未启用</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-lg bg-green-400"></span>
+                    <span class="text-sm text-gray-300">封面生成 API</span>
+                  </div>
+                  <span class="text-xs text-gray-500">Stable Diffusion</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== 账号管理 ========== -->
+        <section id="panel-accounts" class="panel flex-1 overflow-y-auto p-6">
+          <div class="max-w-6xl mx-auto w-full">
+            <!-- 页头 -->
+            <div class="flex flex-wrap items-start justify-between gap-4 mb-10">
+              <div class="min-w-0">
+                <h1 class="text-2xl font-semibold tracking-tight text-white">账号管理</h1>
+                <p class="text-sm text-gray-400 mt-2">多公众号配置 · AppID/AppSecret 或 Cookie · 密钥加密存储</p>
+              </div>
+              <button id="btn-add-account" type="button" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] transition-all duration-200 inline-flex items-center gap-2 shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/></svg>
+                添加账号
+              </button>
+            </div>
+
+            <!-- IP 白名单 + 统计概览（同一行） -->
+            <div class="flex flex-col lg:flex-row lg:items-stretch gap-8 lg:gap-10 mb-10">
+              <!-- IP 白名单提示（由 JS 填充） -->
+              <div id="wechat-whitelist-accounts" class="flex-1 min-w-0"></div>
+
+              <!-- 统计卡片 -->
+              <div class="grid grid-cols-3 gap-4 lg:gap-5 shrink-0 lg:ml-2">
+                <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 px-5 py-4 lg:px-6 lg:py-5 hover:border-gray-700 hover:bg-[#232329] transition-all duration-200 min-w-[7.5rem]">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="text-xs text-gray-500 whitespace-nowrap">已绑定账号</div>
+                      <div id="accounts-stat-total" class="text-xl lg:text-2xl font-semibold tracking-tight text-white mt-2">—</div>
+                    </div>
+                    <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-lg bg-[#5e6ad2]/10 border border-[#5e6ad2]/20 flex items-center justify-center shrink-0 ml-1">
+                      <svg class="w-4 h-4 text-[#5e6ad2]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    </div>
+                  </div>
+                </div>
+                <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 px-5 py-4 lg:px-6 lg:py-5 hover:border-gray-700 hover:bg-[#232329] transition-all duration-200 min-w-[7.5rem]">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="text-xs text-gray-500 whitespace-nowrap">Token 有效</div>
+                      <div id="accounts-stat-active" class="text-xl lg:text-2xl font-semibold tracking-tight text-green-400 mt-2">—</div>
+                    </div>
+                    <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-lg bg-green-500/10 border border-green-500/20 flex items-center justify-center shrink-0 ml-1">
+                      <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </div>
+                  </div>
+                </div>
+                <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 px-5 py-4 lg:px-6 lg:py-5 hover:border-gray-700 hover:bg-[#232329] transition-all duration-200 min-w-[7.5rem]">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="text-xs text-gray-500 whitespace-nowrap">需刷新</div>
+                      <div id="accounts-stat-stale" class="text-xl lg:text-2xl font-semibold tracking-tight text-yellow-400 mt-2">—</div>
+                    </div>
+                    <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center shrink-0 ml-1">
+                      <svg class="w-4 h-4 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182"/></svg>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 账号列表 -->
+            <div id="accounts-table-wrap" class="bg-[#1a1a1e] rounded-lg border border-gray-800 overflow-hidden">
+              <div class="px-5 py-5 border-b border-gray-800 flex flex-wrap items-center justify-between gap-4">
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold tracking-tight text-white">已绑定账号</div>
+                  <div class="text-xs text-gray-500 mt-1.5">检测连接 · 编辑配置 · 刷新 Token</div>
+                </div>
+                <span id="accounts-list-count" class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-[#232329] text-gray-400 shrink-0">—</span>
+              </div>
+              <div class="accounts-table-wrap overflow-x-auto">
+                <table id="accounts-table" class="w-full text-sm min-w-[820px]">
+                  <thead>
+                    <tr class="border-b border-gray-800 text-gray-500 text-xs bg-[#0e0e10]/40">
+                      <th class="text-left px-6 py-4 font-medium w-[min(28%,220px)]">公众号名称</th>
+                      <th class="text-left px-6 py-4 font-medium w-[128px]">认证方式</th>
+                      <th class="text-left px-6 py-4 font-medium w-[160px]">AppID</th>
+                      <th class="text-left px-6 py-4 font-medium w-[112px]">状态</th>
+                      <th class="text-left px-6 py-4 font-medium w-[140px]">最后刷新</th>
+                      <th class="text-right px-6 py-4 font-medium w-[260px]">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="accounts-table-body" class="text-gray-300">
+                    <tr><td colspan="6" class="px-6 py-12 text-center text-gray-500">加载中…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- ========== 任务监控 ========== -->
+        <section id="panel-tasks" class="panel flex-1 overflow-y-auto p-6">
+          <div class="shrink-0 flex items-start justify-between mb-6">
+            <div>
+              <h1 class="text-2xl font-semibold tracking-tight text-white">任务监控</h1>
+              <p class="text-sm text-gray-400 mt-1">工作流实例进度 · 采集 → 生成 → 封面 → 检查 → 发布</p>
+            </div>
+            <div class="flex gap-2">
+              <button id="btn-add-profile" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] transition-all duration-200 inline-flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/></svg>
+                新建流水线
+              </button>
+            </div>
+          </div>
+
+          <div id="tasks-section-tabs" class="shrink-0 relative z-10 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 mb-4">
+            <button type="button" data-tasks-tab="pipeline" class="tasks-tab active shrink-0 px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200 hover:text-white inline-flex items-center gap-1.5">
+              流水线配置
+              <span id="tasks-tab-pipeline-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-400"></span>
+            </button>
+            <button type="button" data-tasks-tab="active" class="tasks-tab shrink-0 px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200 hover:text-white inline-flex items-center gap-1.5">
+              运行中任务
+              <span id="tasks-tab-active-badge" class="hidden text-[10px] min-w-[1.25rem] px-1.5 py-0.5 rounded-full bg-green-500/20 text-green-400 text-center"></span>
+            </button>
+            <button type="button" data-tasks-tab="history" class="tasks-tab shrink-0 px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200 hover:text-white">
+              历史任务记录
+            </button>
+          </div>
+
+          <div id="tasks-pane-pipeline" class="tasks-pane active">
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 overflow-hidden">
+              <div class="px-5 py-3 border-b border-gray-800">
+                <div class="text-xs text-gray-500">每个公众号独立采集源与定时计划</div>
+              </div>
+              <table id="pipeline-config-table" class="w-full text-sm">
+                <thead>
+                  <tr class="border-b border-gray-800 text-gray-500 text-xs">
+                    <th class="text-left px-5 py-3 font-medium">名称</th>
+                    <th class="text-left px-5 py-3 font-medium">目标账号</th>
+                    <th class="text-left px-5 py-3 font-medium">采集源</th>
+                    <th class="text-left px-5 py-3 font-medium">定时</th>
+                    <th class="text-left px-5 py-3 font-medium">状态</th>
+                    <th class="text-right px-5 py-3 font-medium">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="profiles-table-body" class="text-gray-300">
+                  <tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">加载中…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="tasks-pane-active" class="tasks-pane">
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 overflow-hidden">
+              <div class="px-5 py-3 border-b border-gray-800">
+                <div class="text-xs text-gray-500">当前正在执行或排队的工作流</div>
+              </div>
+              <div id="active-tasks-list" class="p-5 space-y-4">
+                <div class="text-sm text-gray-500 text-center py-4">加载中…</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="tasks-pane-history" class="tasks-pane">
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 overflow-hidden">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="border-b border-gray-800 text-gray-500 text-xs bg-[#0e0e10]/40">
+                    <th class="text-left px-5 py-3.5 font-medium w-[88px]">任务 ID</th>
+                    <th class="text-left px-5 py-3.5 font-medium">流水线 / 账号</th>
+                    <th class="text-left px-5 py-3.5 font-medium w-[88px]">触发方式</th>
+                    <th class="text-left px-5 py-3.5 font-medium w-[96px]">结果</th>
+                    <th class="text-left px-5 py-3.5 font-medium w-[104px]">采集/发布</th>
+                    <th class="text-left px-5 py-3.5 font-medium w-[88px]">耗时</th>
+                    <th class="text-left px-5 py-3.5 font-medium w-[148px]">时间</th>
+                  </tr>
+                </thead>
+                <tbody id="tasks-history-body" class="text-gray-300">
+                  <tr><td colspan="7" class="px-5 py-10 text-center text-gray-500">加载中…</td></tr>
+                </tbody>
+              </table>
+              <div id="tasks-history-pagination" class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t border-gray-800 text-sm text-gray-500">
+                <div class="flex flex-wrap items-center gap-3">
+                  <span id="tasks-history-page-info">—</span>
+                  <label class="inline-flex items-center gap-2 text-xs text-gray-500">
+                    每页
+                    <select id="tasks-history-page-size" class="h-8 px-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-xs focus:outline-none focus:border-[#5e6ad2]">
+                      <option value="10">10</option>
+                      <option value="15" selected>15</option>
+                      <option value="20">20</option>
+                      <option value="30">30</option>
+                    </select>
+                    条
+                  </label>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" id="tasks-history-prev-page" class="h-8 px-3 rounded-lg border border-gray-700 text-gray-300 hover:bg-[#232329] disabled:opacity-40 transition-colors duration-200" disabled>上一页</button>
+                  <button type="button" id="tasks-history-next-page" class="h-8 px-3 rounded-lg border border-gray-700 text-gray-300 hover:bg-[#232329] disabled:opacity-40 transition-colors duration-200" disabled>下一页</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== 文章库 ========== -->
+        <section id="panel-articles" class="panel flex-1 overflow-y-auto p-6">
+          <div class="flex items-start justify-between mb-6">
+            <div>
+              <h1 class="text-2xl font-semibold tracking-tight text-white">文章库</h1>
+              <p class="text-sm text-gray-400 mt-1">AI 生成与采集文章 · 预览、编辑与管理</p>
+            </div>
+            <button id="btn-create-article" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] transition-all duration-200 inline-flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/></svg>
+              新建文章
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 mb-4">
+            <input id="articles-search" type="search" placeholder="搜索标题、摘要、来源…" class="h-9 px-3 flex-1 min-w-[200px] max-w-sm bg-[#1a1a1e] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2]" />
+            <select id="articles-status-filter" class="h-9 px-3 bg-[#1a1a1e] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+              <option value="">全部状态</option>
+              <option value="collected">已采集</option>
+              <option value="generated">AI 改写完成</option>
+              <option value="quality_passed">质检通过</option>
+              <option value="draft">草稿</option>
+              <option value="published">已发布</option>
+              <option value="blocked">敏感词拦截</option>
+              <option value="failed">失败</option>
+            </select>
+            <select id="articles-account-filter" class="h-9 px-3 bg-[#1a1a1e] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+              <option value="">全部账号</option>
+            </select>
+            <button id="btn-refresh-articles" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200">刷新</button>
+          </div>
+
+          <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 overflow-hidden">
+            <table class="w-full text-sm table-fixed">
+              <thead>
+                <tr class="border-b border-gray-800 text-gray-500 text-xs bg-[#0e0e10]/40">
+                  <th class="text-left px-4 py-3 font-medium w-[96px]">封面</th>
+                  <th class="text-left px-4 py-3 font-medium">标题</th>
+                  <th class="text-left px-4 py-3 font-medium w-[100px]">账号</th>
+                  <th class="text-left px-4 py-3 font-medium w-[120px]">状态</th>
+                  <th class="text-left px-4 py-3 font-medium w-[148px]">来源</th>
+                  <th class="text-left px-4 py-3 font-medium w-[100px]">创建时间</th>
+                  <th class="text-right px-4 py-3 font-medium w-[148px]">操作</th>
+                </tr>
+              </thead>
+              <tbody id="articles-table-body" class="text-gray-300">
+                <tr><td colspan="7" class="px-5 py-8 text-center text-gray-500">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="articles-pagination" class="flex items-center justify-between mt-4 text-sm text-gray-500">
+            <span id="articles-page-info">—</span>
+            <div class="flex gap-2">
+              <button id="articles-prev-page" class="h-8 px-3 rounded-lg border border-gray-700 text-gray-300 hover:bg-[#232329] disabled:opacity-40" disabled>上一页</button>
+              <button id="articles-next-page" class="h-8 px-3 rounded-lg border border-gray-700 text-gray-300 hover:bg-[#232329] disabled:opacity-40" disabled>下一页</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== 日志查看 ========== -->
+        <section id="panel-logs" class="panel flex-1 flex flex-col min-h-0 p-6">
+          <div class="flex items-start justify-between mb-4 shrink-0">
+            <div>
+              <h1 class="text-2xl font-semibold tracking-tight text-white">日志查看器</h1>
+              <p class="text-sm text-gray-400 mt-1">实时滚动日志 · 本地文件 + 控制台输出</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="log-filter" class="h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                <option value="all">全部级别</option>
+                <option value="info">INFO</option>
+                <option value="warn">WARN</option>
+                <option value="error">ERROR</option>
+                <option value="debug">DEBUG</option>
+              </select>
+              <button id="clear-logs" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200">清空</button>
+              <button class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200">导出</button>
+            </div>
+          </div>
+
+          <div id="log-container" class="flex-1 bg-[#0e0e10] rounded-lg border border-gray-800 overflow-y-auto p-4 min-h-0 font-mono text-xs">
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:00:01]</span> <span class="text-blue-400">INFO</span>  scheduler · 定时任务 #1042 触发 (Cron: 0 8 * * *)</div>
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:00:02]</span> <span class="text-blue-400">INFO</span>  collector · 开始 RSS 采集，源: TechCrunch, 36Kr</div>
+            <div class="log-line text-gray-500 mb-1" data-level="debug"><span class="text-gray-600">[08:00:05]</span> <span class="text-gray-400">DEBUG</span> collector · feedparser 解析完成，新增 12 篇</div>
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:00:06]</span> <span class="text-blue-400">INFO</span>  dedup · SimHash 去重，过滤 3 篇重复</div>
+            <div class="log-line text-gray-500 mb-1" data-level="warn"><span class="text-gray-600">[08:00:08]</span> <span class="text-yellow-400">WARN</span>  crawler · Playwright 页面加载超时，重试 1/3</div>
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:01:12]</span> <span class="text-blue-400">INFO</span>  processor · 调用 Ollama qwen2.5:7b 改写第 1 篇</div>
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:02:45]</span> <span class="text-blue-400">INFO</span>  quality · 敏感词检查通过，可读性评分 72</div>
+            <div class="log-line text-gray-500 mb-1" data-level="error"><span class="text-gray-600">[08:03:01]</span> <span class="text-red-400">ERROR</span> quality · 文章「xxx」命中敏感词库，已跳过</div>
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:05:20]</span> <span class="text-blue-400">INFO</span>  publisher · 上传封面图至微信素材库</div>
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:05:45]</span> <span class="text-blue-400">INFO</span>  publisher · 创建草稿成功 draft_id=xxx</div>
+            <div class="log-line text-gray-500 mb-1" data-level="info"><span class="text-gray-600">[08:06:00]</span> <span class="text-blue-400">INFO</span>  storage · SQLite 更新任务状态 task_id=1042 status=running</div>
+            <div class="log-line text-gray-500 mb-1" data-level="debug"><span class="text-gray-600">[08:06:01]</span> <span class="text-gray-400">DEBUG</span> ui · 刷新仪表盘数据</div>
+          </div>
+
+          <div class="flex items-center justify-between mt-3 shrink-0 text-xs text-gray-500">
+            <span>日志文件: ./logs/2026-06-29.log</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-lg bg-green-400 pulse-dot"></span> 实时监听中</span>
+          </div>
+        </section>
+
+        <!-- ========== 系统设置 ========== -->
+        <section id="panel-settings" class="panel flex-1 overflow-y-auto p-6">
+          <div class="flex items-start justify-between mb-5">
+            <div>
+              <h1 class="text-2xl font-semibold tracking-tight text-white">系统设置</h1>
+              <p class="text-sm text-gray-400 mt-1">按模块独立配置 · 模型与定时任务均可选启用</p>
+            </div>
+            <div class="flex gap-2">
+              <button class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200">重置</button>
+              <button id="btn-save-settings" type="button" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200">保存设置</button>
+            </div>
+          </div>
+
+          <!-- 设置子 Tab -->
+          <div class="flex gap-1 mb-6 p-1 bg-[#1a1a1e] rounded-lg border border-gray-800 w-fit">
+            <button data-settings-tab="collect" class="settings-tab active px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200">采集</button>
+            <button data-settings-tab="models" class="settings-tab px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200">模型配置</button>
+            <button data-settings-tab="schedule" class="settings-tab px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200">定时任务</button>
+            <button data-settings-tab="publish" class="settings-tab px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200">发布</button>
+            <button data-settings-tab="footer" class="settings-tab px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200">文末增强</button>
+            <button data-settings-tab="system" class="settings-tab px-4 py-2 text-sm text-gray-400 rounded-lg border border-transparent transition-all duration-200">系统</button>
+          </div>
+
+          <!-- ===== 采集 ===== -->
+          <div id="settings-collect" class="settings-pane active">
+            <div class="grid grid-cols-2 gap-6">
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <div class="flex items-center justify-between mb-4">
+                  <h2 class="text-sm font-semibold text-white">RSS 采集</h2>
+                  <button type="button" class="toggle-btn toggle-track on w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="rss-body" aria-pressed="true">
+                    <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                  </button>
+                </div>
+                <div id="rss-body" class="space-y-3">
+                  <textarea id="rss-feeds-input" rows="4" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2] focus:ring-1 focus:ring-[#5e6ad2]/20" placeholder="每行一个 RSS URL">https://techcrunch.com/feed/
+https://36kr.com/feed</textarea>
+                  <div class="flex items-center justify-between text-xs text-gray-500">
+                    <span>轮询间隔</span>
+                    <select class="h-7 px-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-xs focus:outline-none focus:border-[#5e6ad2]">
+                      <option>每 15 分钟</option>
+                      <option selected>每 30 分钟</option>
+                      <option>每 1 小时</option>
+                    </select>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 min-w-0">
+                    <button type="button" id="collect-test-rss" class="collect-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                    <span class="collect-test-status text-xs min-w-0 flex-1 break-words text-gray-500"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <div class="flex items-center justify-between mb-4">
+                  <h2 class="text-sm font-semibold text-white">网页 / 公众号抓取</h2>
+                  <button type="button" class="toggle-btn toggle-track w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="crawl-body" aria-pressed="false">
+                    <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                  </button>
+                </div>
+                <div id="crawl-body" class="space-y-3 model-block disabled">
+                  <label class="flex items-center gap-2 text-sm text-gray-300">
+                    <input id="collect-playwright" type="checkbox" class="rounded-lg accent-[#5e6ad2]" />
+                    动态页面使用 Playwright
+                  </label>
+                  <label class="flex items-center gap-2 text-sm text-gray-300">
+                    <input id="collect-wewe-rss" type="checkbox" class="rounded-lg accent-[#5e6ad2]" />
+                    启用 wewe-rss 桥接
+                  </label>
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">抓取 URL 列表</label>
+                    <textarea id="crawl-urls-input" rows="2" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2]" placeholder="每行一个 URL"></textarea>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 min-w-0">
+                    <button type="button" id="collect-test-crawl" class="collect-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                    <span class="collect-test-status text-xs min-w-0 flex-1 break-words text-gray-500"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 col-span-2">
+                <h2 class="text-sm font-semibold text-white mb-3">去重与过滤</h2>
+                <div class="flex flex-wrap gap-4">
+                  <label class="flex items-center gap-2 text-sm text-gray-300">
+                    <input type="checkbox" checked class="rounded-lg accent-[#5e6ad2]" />
+                    SimHash 标题去重
+                  </label>
+                  <label class="flex items-center gap-2 text-sm text-gray-300">
+                    <input type="checkbox" checked class="rounded-lg accent-[#5e6ad2]" />
+                    内容 SimHash 去重
+                  </label>
+                  <label class="flex items-center gap-2 text-sm text-gray-300">
+                    <input type="checkbox" class="rounded-lg accent-[#5e6ad2]" />
+                    跳过已发布 URL
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- 场景数据源参考 -->
+            <div id="collection-sources-section" class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 mt-6">
+              <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">场景数据源参考</h2>
+                  <p class="text-xs text-gray-500 mt-1">按类型浏览常用 RSS / 爬虫地址 · 点击添加后需手动保存设置</p>
+                </div>
+                <div class="flex-1 min-w-[200px] max-w-md">
+                  <input id="collection-sources-search" type="search" placeholder="搜索名称或 URL…" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2] focus:ring-1 focus:ring-[#5e6ad2]/20" />
+                </div>
+              </div>
+              <div id="collection-sources-category-tabs" class="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 mb-3"></div>
+              <div id="collection-sources-stats" class="text-xs text-gray-500 mb-3"></div>
+              <div id="collection-sources-list" class="space-y-2 max-h-[480px] overflow-y-auto pr-1">
+                <div class="text-xs text-gray-500 py-4 text-center">加载中…</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== 模型配置 ===== -->
+          <div id="settings-models" class="settings-pane">
+            <p class="text-xs text-gray-500 mb-4">各模型独立开关 · 本地/云端可分别配置 · 未启用的环节将跳过或使用规则兜底</p>
+            <div class="space-y-4">
+
+              <!-- 文本模型 -->
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5" id="model-text">
+                <div class="flex items-start justify-between mb-4">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h2 class="text-sm font-semibold text-white">文本模型</h2>
+                      <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-[#5e6ad2]/10 text-[#5e6ad2]">改写 · 摘要</span>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">文章清洗后的 AI 改写与摘要生成</p>
+                  </div>
+                  <button type="button" class="toggle-btn toggle-track on w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="text-model-body" aria-pressed="true">
+                    <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                  </button>
+                </div>
+                <div id="text-model-body" class="grid grid-cols-2 gap-4">
+                  <div class="col-span-2 flex gap-2 p-1 bg-[#0e0e10] rounded-lg border border-gray-800 w-fit">
+                    <button type="button" class="model-env-btn px-3 py-1.5 text-xs rounded-lg bg-[#232329] text-white border border-[#5e6ad2]" data-model="text" data-env="local">本地模型</button>
+                    <button type="button" class="model-env-btn px-3 py-1.5 text-xs rounded-lg text-gray-400 border border-transparent hover:text-white" data-model="text" data-env="cloud">云端 API</button>
+                  </div>
+                  <div class="text-local-fields col-span-2 grid grid-cols-2 gap-4">
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">本地引擎</label>
+                      <select data-field="provider" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]"></select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">服务地址</label>
+                      <input type="text" data-field="base_url" value="http://127.0.0.1:11434" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm log-line focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2 model-test-row grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 items-end">
+                      <div class="min-w-0">
+                        <label class="text-xs text-gray-500 block mb-1">模型</label>
+                        <input type="text" data-field="model" placeholder="选择预设或输入自定义模型" autocomplete="off" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                      </div>
+                      <button type="button" data-model-test="text" class="model-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                      <span class="model-test-status text-xs col-span-2 min-w-0 break-words"></span>
+                    </div>
+                  </div>
+                  <div class="text-cloud-fields col-span-2 grid grid-cols-2 gap-4 hidden">
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">提供商</label>
+                      <select data-field="provider" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]"></select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">模型</label>
+                      <input type="text" data-field="model" placeholder="选择预设或输入自定义模型" autocomplete="off" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2">
+                      <label class="text-xs text-gray-500 block mb-1">API Key <span class="text-[#5e6ad2]">🔒 加密存储</span></label>
+                      <input type="password" data-field="api_key" placeholder="sk-..." class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <button type="button" data-model-test="text" class="model-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                      <span class="model-test-status text-xs min-w-0 flex-1 break-words"></span>
+                    </div>
+                  </div>
+                  <div class="col-span-2">
+                    <label class="text-xs text-gray-500 block mb-1">改写提示词模板</label>
+                    <textarea rows="2" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">请将以下文章改写为适合微信公众号发布的风格，保留核心信息...</textarea>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 推理模型 -->
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5" id="model-reason">
+                <div class="flex items-start justify-between mb-4">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h2 class="text-sm font-semibold text-white">推理 / 质检模型</h2>
+                      <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-yellow-500/10 text-yellow-400">可选</span>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">敏感词二次审核、可读性评分、内容合规推理（关闭则仅用词典规则）</p>
+                  </div>
+                  <button type="button" class="toggle-btn toggle-track w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="reason-model-body" aria-pressed="false">
+                    <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                  </button>
+                </div>
+                <div id="reason-model-body" class="grid grid-cols-2 gap-4 model-block disabled">
+                  <div class="col-span-2 flex gap-2 p-1 bg-[#0e0e10] rounded-lg border border-gray-800 w-fit">
+                    <button type="button" class="model-env-btn px-3 py-1.5 text-xs rounded-lg bg-[#232329] text-white border border-[#5e6ad2]" data-model="reason" data-env="local">本地模型</button>
+                    <button type="button" class="model-env-btn px-3 py-1.5 text-xs rounded-lg text-gray-400 border border-transparent hover:text-white" data-model="reason" data-env="cloud">云端 API</button>
+                  </div>
+                  <div class="reason-local-fields col-span-2 grid grid-cols-2 gap-4">
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">本地引擎</label>
+                      <select data-field="provider" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]"></select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">服务地址</label>
+                      <input type="text" data-field="base_url" value="http://127.0.0.1:11434" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm log-line focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2 model-test-row grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 items-end">
+                      <div class="min-w-0">
+                        <label class="text-xs text-gray-500 block mb-1">推理模型</label>
+                        <input type="text" data-field="model" placeholder="选择预设或输入自定义模型" autocomplete="off" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                      </div>
+                      <button type="button" data-model-test="reason" class="model-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                      <span class="model-test-status text-xs col-span-2 min-w-0 break-words"></span>
+                    </div>
+                  </div>
+                  <div class="reason-cloud-fields col-span-2 grid grid-cols-2 gap-4 hidden">
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">提供商</label>
+                      <select data-field="provider" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]"></select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">推理模型</label>
+                      <input type="text" data-field="model" placeholder="选择预设或输入自定义模型" autocomplete="off" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2">
+                      <label class="text-xs text-gray-500 block mb-1">API Key</label>
+                      <input type="password" data-field="api_key" placeholder="sk-..." class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <button type="button" data-model-test="reason" class="model-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                      <span class="model-test-status text-xs min-w-0 flex-1 break-words"></span>
+                    </div>
+                  </div>
+                  <div class="col-span-2 flex flex-wrap gap-4">
+                    <label class="flex items-center gap-2 text-sm text-gray-300">
+                      <input type="checkbox" checked class="rounded-lg accent-[#5e6ad2]" />
+                      敏感词 AI 复核
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-gray-300">
+                      <input type="checkbox" checked class="rounded-lg accent-[#5e6ad2]" />
+                      可读性评分
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-gray-300">
+                      <input type="checkbox" class="rounded-lg accent-[#5e6ad2]" />
+                      标题吸引力评估
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 生图模型 -->
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5" id="model-image">
+                <div class="flex items-start justify-between mb-4">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h2 class="text-sm font-semibold text-white">生图模型</h2>
+                      <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-[#5e6ad2]/10 text-[#5e6ad2]">封面生成</span>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">为文章自动生成封面图（默认 HTML 模板；可选 AI 文生图或 Pillow 简易模板）</p>
+                  </div>
+                  <button type="button" class="toggle-btn toggle-track on w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="image-model-body" aria-pressed="true">
+                    <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                  </button>
+                </div>
+                <div id="image-model-body" class="grid grid-cols-2 gap-4">
+                  <div class="col-span-2 flex gap-2 p-1 bg-[#0e0e10] rounded-lg border border-gray-800 w-fit">
+                    <button type="button" class="model-env-btn px-3 py-1.5 text-xs rounded-lg bg-[#232329] text-white border border-[#5e6ad2]" data-model="image" data-env="local">本地模型</button>
+                    <button type="button" class="model-env-btn px-3 py-1.5 text-xs rounded-lg text-gray-400 border border-transparent hover:text-white" data-model="image" data-env="cloud">云端 API</button>
+                  </div>
+                  <div class="image-local-fields col-span-2 grid grid-cols-2 gap-4">
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">本地引擎</label>
+                      <select data-field="provider" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]"></select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">API 地址</label>
+                      <input type="text" data-field="base_url" value="http://127.0.0.1:7860" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm log-line focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">Checkpoint / 模型</label>
+                      <input type="text" data-field="model" placeholder="选择预设或输入自定义模型" autocomplete="off" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">尺寸</label>
+                      <select class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                        <option selected>900 × 383（公众号封面）</option>
+                        <option>1024 × 1024</option>
+                      </select>
+                    </div>
+                    <div class="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <button type="button" data-model-test="image" class="model-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                      <span class="model-test-status text-xs min-w-0 flex-1 break-words"></span>
+                    </div>
+                  </div>
+                  <div class="image-cloud-fields col-span-2 grid grid-cols-2 gap-4 hidden">
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">提供商</label>
+                      <select data-field="provider" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]"></select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-500 block mb-1">模型</label>
+                      <input type="text" data-field="model" placeholder="选择预设或输入自定义模型" autocomplete="off" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2">
+                      <label class="text-xs text-gray-500 block mb-1">API Key</label>
+                      <input type="password" data-field="api_key" placeholder="..." class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    </div>
+                    <div class="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <button type="button" data-model-test="image" class="model-test-btn h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] shrink-0 whitespace-nowrap">检测连接</button>
+                      <span class="model-test-status text-xs min-w-0 flex-1 break-words"></span>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">封面生成方式</label>
+                    <select id="cover-method" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                      <option value="html">HTML 模板（默认）</option>
+                      <option value="ai">AI 文生图</option>
+                      <option value="template">Pillow 简易模板</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">HTML 模板风格</label>
+                    <select id="cover-html-style" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                      <option value="auto">自动识别（科技/财经/生活）</option>
+                      <option value="tech">科技</option>
+                      <option value="finance">财经</option>
+                      <option value="life">生活</option>
+                      <option value="generic">通用资讯</option>
+                    </select>
+                  </div>
+                  <div class="col-span-2">
+                    <label class="text-xs text-gray-500 block mb-1">HTML 渲染引擎</label>
+                    <select id="cover-html-renderer" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                      <option value="auto">自动（Playwright → wkhtml → Pillow）</option>
+                      <option value="playwright">Playwright 截图</option>
+                      <option value="wkhtml">wkhtmltoimage</option>
+                      <option value="pillow">Pillow 回退</option>
+                    </select>
+                  </div>
+                  <div class="col-span-2">
+                    <label class="text-xs text-gray-500 block mb-1">封面 Prompt 模板</label>
+                    <textarea id="cover-prompt-template" rows="2" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">Minimal editorial cover for article about {title}, clean modern style, no text</textarea>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== 定时任务 ===== -->
+          <div id="settings-schedule" class="settings-pane">
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 mb-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">启用定时任务</h2>
+                  <p class="text-xs text-gray-500 mt-1">关闭后仅支持手动触发，APScheduler 暂停所有 Cron 任务</p>
+                </div>
+                <button type="button" id="scheduler-master" class="toggle-btn toggle-track on w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="scheduler-body" aria-pressed="true">
+                  <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                </button>
+              </div>
+            </div>
+
+            <div id="scheduler-body" class="space-y-4">
+              <!-- 执行日期 -->
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <h3 class="text-sm font-semibold text-white mb-3">执行日期</h3>
+                <div class="flex flex-wrap gap-2">
+                  <label class="weekday-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-weekday="1" /><span class="inline-flex w-10 h-9 items-center justify-center text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">一</span></label>
+                  <label class="weekday-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-weekday="2" /><span class="inline-flex w-10 h-9 items-center justify-center text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">二</span></label>
+                  <label class="weekday-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-weekday="3" /><span class="inline-flex w-10 h-9 items-center justify-center text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">三</span></label>
+                  <label class="weekday-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-weekday="4" /><span class="inline-flex w-10 h-9 items-center justify-center text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">四</span></label>
+                  <label class="weekday-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-weekday="5" /><span class="inline-flex w-10 h-9 items-center justify-center text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">五</span></label>
+                  <label class="weekday-chip cursor-pointer"><input type="checkbox" class="sr-only" data-weekday="6" /><span class="inline-flex w-10 h-9 items-center justify-center text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">六</span></label>
+                  <label class="weekday-chip cursor-pointer"><input type="checkbox" class="sr-only" data-weekday="0" /><span class="inline-flex w-10 h-9 items-center justify-center text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">日</span></label>
+                </div>
+              </div>
+
+              <!-- 执行时间点 -->
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="text-sm font-semibold text-white">执行时间点</h3>
+                  <span class="text-xs text-gray-500">勾选需要自动运行的时间</span>
+                </div>
+                <div class="flex flex-wrap gap-2 mb-4" id="time-slots">
+                  <label class="time-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-time="08:00" /><span class="inline-flex h-9 px-4 items-center text-sm rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">08:00</span></label>
+                  <label class="time-chip cursor-pointer"><input type="checkbox" class="sr-only" data-time="10:00" /><span class="inline-flex h-9 px-4 items-center text-sm rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">10:00</span></label>
+                  <label class="time-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-time="12:00" /><span class="inline-flex h-9 px-4 items-center text-sm rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">12:00</span></label>
+                  <label class="time-chip cursor-pointer"><input type="checkbox" class="sr-only" data-time="15:00" /><span class="inline-flex h-9 px-4 items-center text-sm rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">15:00</span></label>
+                  <label class="time-chip cursor-pointer"><input type="checkbox" checked class="sr-only" data-time="18:00" /><span class="inline-flex h-9 px-4 items-center text-sm rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">18:00</span></label>
+                  <label class="time-chip cursor-pointer"><input type="checkbox" class="sr-only" data-time="21:00" /><span class="inline-flex h-9 px-4 items-center text-sm rounded-lg border border-gray-700 text-gray-400 hover:border-gray-600">21:00</span></label>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input type="time" id="custom-time" value="09:30" class="h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                  <button type="button" id="add-time-slot" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329]">添加时间点</button>
+                </div>
+              </div>
+
+              <!-- 任务类型 -->
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <h3 class="text-sm font-semibold text-white mb-3">定时执行内容</h3>
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-800 bg-[#0e0e10] cursor-pointer hover:border-gray-700">
+                    <input type="checkbox" checked class="rounded-lg accent-[#5e6ad2]" />
+                    <div>
+                      <div class="text-sm text-white">完整工作流</div>
+                      <div class="text-xs text-gray-500">采集 → 生成 → 质检 → 发布</div>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-800 bg-[#0e0e10] cursor-pointer hover:border-gray-700">
+                    <input type="checkbox" class="rounded-lg accent-[#5e6ad2]" />
+                    <div>
+                      <div class="text-sm text-white">仅采集</div>
+                      <div class="text-xs text-gray-500">抓取文章入库，不自动发布</div>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-800 bg-[#0e0e10] cursor-pointer hover:border-gray-700">
+                    <input type="checkbox" class="rounded-lg accent-[#5e6ad2]" />
+                    <div>
+                      <div class="text-sm text-white">仅发布队列</div>
+                      <div class="text-xs text-gray-500">发布已审核通过的草稿</div>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-800 bg-[#0e0e10] cursor-pointer hover:border-gray-700">
+                    <input type="checkbox" class="rounded-lg accent-[#5e6ad2]" />
+                    <div>
+                      <div class="text-sm text-white">Token 刷新</div>
+                      <div class="text-xs text-gray-500">自动刷新公众号 access_token</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 预览 -->
+              <div class="bg-[#232329] rounded-lg border border-gray-800 p-4 flex items-center justify-between">
+                <div>
+                  <div class="text-xs text-gray-500 mb-1">下次执行预览</div>
+                  <div id="schedule-preview" class="text-sm text-white">明天 08:00 · 完整工作流</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-gray-500 mb-1">已选时间点</div>
+                  <div id="schedule-summary" class="text-sm text-[#5e6ad2]">08:00, 12:00, 18:00</div>
+                </div>
+              </div>
+
+              <!-- 高级 Cron（折叠） -->
+              <details class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <summary class="text-sm text-gray-400 cursor-pointer hover:text-white">高级：Cron 表达式（自动生成，可手动覆盖）</summary>
+                <input type="text" id="cron-output" readonly value="0 8,12,18 * * 1-5" class="w-full h-9 px-3 mt-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm log-line text-gray-400 focus:outline-none" />
+                <p class="text-xs text-gray-500 mt-2">由上方选项自动生成，一般无需手动编辑</p>
+              </details>
+            </div>
+          </div>
+
+          <!-- ===== 发布 ===== -->
+          <div id="settings-publish" class="settings-pane">
+            <div class="grid grid-cols-2 gap-6">
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <h2 class="text-sm font-semibold text-white mb-4">微信 API</h2>
+                <div class="space-y-3">
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">微信 API 代理地址</label>
+                    <input id="wechat-api-base" type="url" placeholder="http://api.weixin.linquaner.com"
+                      class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                    <p class="text-xs text-gray-600 mt-1">请求路径与官方一致，如 <code class="text-gray-500">/cgi-bin/token</code>。环境变量 <code class="text-gray-500">WECHAT_API_BASE</code> 可覆盖。</p>
+                    <div id="wechat-whitelist-publish" class="mt-4"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <h2 class="text-sm font-semibold text-white mb-4">发布方式</h2>
+                <div class="space-y-2">
+                  <label class="flex items-center gap-3 p-3 rounded-lg border border-[#5e6ad2] bg-[#5e6ad2]/5 cursor-pointer">
+                    <input type="radio" name="publish-mode" checked class="accent-[#5e6ad2]" />
+                    <div>
+                      <div class="text-sm text-white">微信官方 API</div>
+                      <div class="text-xs text-gray-500">素材上传 · 草稿 · 群发（推荐）</div>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-800 cursor-pointer hover:border-gray-700">
+                    <input type="radio" name="publish-mode" class="accent-[#5e6ad2]" />
+                    <div>
+                      <div class="text-sm text-white">Playwright 浏览器自动化</div>
+                      <div class="text-xs text-gray-500">API 无法覆盖时的兜底方案</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <h2 class="text-sm font-semibold text-white mb-4">发布策略</h2>
+                <div class="space-y-3">
+                  <label class="flex items-center justify-between text-sm text-gray-300">
+                    <span>发布前需人工确认</span>
+                    <button type="button" class="toggle-btn toggle-track on w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" aria-pressed="true">
+                      <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                    </button>
+                  </label>
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">账号间发布间隔</label>
+                    <select class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                      <option>30 秒</option>
+                      <option selected>1 分钟</option>
+                      <option>3 分钟</option>
+                      <option>5 分钟</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">单账号每日上限</label>
+                    <input type="number" value="8" min="1" max="20" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== 文末增强 ===== -->
+          <div id="settings-footer" class="settings-pane">
+            <div class="grid grid-cols-2 gap-6">
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 class="text-sm font-semibold text-white">引导关注 / 转发卡片</h2>
+                    <p class="text-xs text-gray-500 mt-1">在文章底部插入精美关注引导图（默认开启）</p>
+                  </div>
+                  <button type="button" id="footer-follow-toggle" class="toggle-btn toggle-track on w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="footer-follow-body" aria-pressed="true">
+                    <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                  </button>
+                </div>
+                <div id="footer-follow-body" class="space-y-3">
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">卡片风格</label>
+                    <select id="footer-card-style" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                      <option value="simple">简约</option>
+                      <option value="business">商务</option>
+                      <option value="lively">活泼</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 class="text-sm font-semibold text-white">思维导图总结</h2>
+                    <p class="text-xs text-gray-500 mt-1">LLM 提取文章结构并生成导图（默认关闭，可按流水线启用）</p>
+                  </div>
+                  <button type="button" id="footer-mindmap-toggle" class="toggle-btn toggle-track w-9 h-5 rounded-lg bg-gray-700 relative shrink-0" data-target="footer-mindmap-body" aria-pressed="false">
+                    <span class="toggle-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-lg bg-white"></span>
+                  </button>
+                </div>
+                <div id="footer-mindmap-body" class="space-y-3 model-block disabled">
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">导图样式</label>
+                    <select id="footer-mindmap-style" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                      <option value="tree">树形</option>
+                      <option value="radial">放射</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 col-span-2">
+                <h2 class="text-sm font-semibold text-white mb-2">配置层级</h2>
+                <p class="text-xs text-gray-500">全局设置（本页）→ 流水线覆盖（任务配置页）→ 账号素材（头像 / 二维码 / 引导文案，在账号管理填写）</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== 系统 ===== -->
+          <div id="settings-system" class="settings-pane">
+            <div class="grid grid-cols-2 gap-6">
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <h2 class="text-sm font-semibold text-white mb-4">并发与性能</h2>
+                <div class="space-y-3">
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">最大并发任务数</label>
+                    <input type="range" min="1" max="8" value="4" class="w-full accent-[#5e6ad2]" />
+                    <div class="flex justify-between text-xs text-gray-500 mt-1"><span>1</span><span id="concurrency-val" class="text-[#5e6ad2]">4</span><span>8</span></div>
+                  </div>
+                  <label class="flex items-center gap-2 text-sm text-gray-300">
+                    <input type="checkbox" checked class="rounded-lg accent-[#5e6ad2]" />
+                    低资源模式（限制 AI 并发）
+                  </label>
+                </div>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5">
+                <h2 class="text-sm font-semibold text-white mb-4">日志与备份</h2>
+                <div class="space-y-3">
+                  <div>
+                    <label class="text-xs text-gray-500 block mb-1">日志级别</label>
+                    <select class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                      <option>INFO</option>
+                      <option>DEBUG</option>
+                      <option>WARN</option>
+                      <option>ERROR</option>
+                    </select>
+                  </div>
+                  <button class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200 w-full">一键备份数据库与配置</button>
+                  <button class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200 w-full">导出日志</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== 帮助中心 ========== -->
+        <section id="panel-help" class="panel flex-1 overflow-y-auto p-6">
+          <div class="max-w-4xl">
+            <div class="mb-8" style="margin-bottom: 10px;">
+              <h1 class="text-2xl font-semibold tracking-tight text-white">帮助中心</h1>
+              <p class="text-sm text-gray-400 mt-10px" >了解 AutoWeChat 如何为公众号运营团队创造可量化的商业价值</p>
+            </div>
+            <div></div>
+
+            <div class="bg-gradient-to-br from-[#5e6ad2]/15 via-[#1a1a1e] to-[#1a1a1e] rounded-lg border border-[#5e6ad2]/30 p-6 mb-6">
+              <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-lg bg-[#5e6ad2]/20 border border-[#5e6ad2]/30 flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5 text-[#5e6ad2]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                </div>
+                <div>
+                  <h2 class="text-lg font-semibold text-white mb-2">让内容运营从「人力驱动」升级为「系统驱动」</h2>
+                  <p class="text-sm text-gray-300 leading-relaxed">
+                    AutoWeChat 是一套本地一体化的公众号自动化桌面应用，将<strong class="text-white font-medium">采集 → AI 改写 → 质检 → 发布</strong>完整链路串联为可调度、可监控、可复用的流水线。团队无需再为重复性搬运与排版消耗大量人力，而是把精力集中在选题策略与粉丝增长上。
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <h2 class="text-sm font-semibold tracking-tight text-white mb-4">核心价值</h2>
+            <div class="grid grid-cols-2 gap-4 mb-8">
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 transition-all duration-200">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-2">降本增效</div>
+                <h3 class="text-sm font-semibold text-white mb-2">单篇内容人力成本下降 70%+</h3>
+                <p class="text-xs text-gray-400 leading-relaxed">自动采集 RSS / 网页 / 竞品公众号，AI 批量改写并生成封面，替代编辑逐篇搬运、排版、上传的重复劳动，显著降低单篇内容的人力与时间成本。</p>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 transition-all duration-200">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-2">规模化运营</div>
+                <h3 class="text-sm font-semibold text-white mb-2">多账号矩阵统一管理</h3>
+                <p class="text-xs text-gray-400 leading-relaxed">支持多公众号账号并行运营，密钥本地加密存储，任务队列自动分配。MCN、品牌矩阵、垂直号群可在同一台机器上集中调度，避免多工具切换与账号混乱。</p>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 transition-all duration-200">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-2">稳定产出</div>
+                <h3 class="text-sm font-semibold text-white mb-2">7×24 定时发布不断档</h3>
+                <p class="text-xs text-gray-400 leading-relaxed">APScheduler 定时触发 + 手动一键启动，保障早晚高峰、节假日仍稳定更新。持续输出优质内容，提升粉丝粘性与账号权重，为商业变现奠定流量基础。</p>
+              </div>
+              <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-5 hover:border-gray-700 transition-all duration-200">
+                <div class="text-[#5e6ad2] text-xs font-medium mb-2">风险可控</div>
+                <h3 class="text-sm font-semibold text-white mb-2">质检拦截 + 全流程可追溯</h3>
+                <p class="text-xs text-gray-400 leading-relaxed">敏感词自动拦截、SimHash 去重、可读性评分，降低违规与撞稿风险。任务监控与日志查看器提供完整执行轨迹，出问题可快速定位，保障品牌安全。</p>
+              </div>
+            </div>
+             <div style="margin-bottom: 10px;"></div>
+            <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 p-6 mb-8">
+              <h2 class="text-sm font-semibold tracking-tight text-white mb-4">完整自动化流水线</h2>
+              <div class="grid grid-cols-3 gap-3 text-center">
+                <div class="bg-[#232329] rounded-lg border border-gray-800 p-3">
+                  <div class="text-[#5e6ad2] text-xs font-medium">① 智能采集</div>
+                  <div class="text-[11px] text-gray-500 mt-1">RSS · 爬虫 · 去重</div>
+                </div>
+                <div class="bg-[#232329] rounded-lg border border-gray-800 p-3">
+                  <div class="text-[#5e6ad2] text-xs font-medium">② AI 内容生产</div>
+                  <div class="text-[11px] text-gray-500 mt-1">本地 / 云端 LLM</div>
+                </div>
+                <div class="bg-[#232329] rounded-lg border border-gray-800 p-3">
+                  <div class="text-[#5e6ad2] text-xs font-medium">③ 质量保障</div>
+                  <div class="text-[11px] text-gray-500 mt-1">敏感词 · 可读性</div>
+                </div>
+                <div class="bg-[#232329] rounded-lg border border-gray-800 p-3">
+                  <div class="text-[#5e6ad2] text-xs font-medium">④ 封面与增强</div>
+                  <div class="text-[11px] text-gray-500 mt-1">模板渲染 · 文末引导</div>
+                </div>
+                <div class="bg-[#232329] rounded-lg border border-gray-800 p-3">
+                  <div class="text-[#5e6ad2] text-xs font-medium">⑤ 一键发布</div>
+                  <div class="text-[11px] text-gray-500 mt-1">草稿 / 群发 API</div>
+                </div>
+                <div class="bg-[#232329] rounded-lg border border-gray-800 p-3">
+                  <div class="text-[#5e6ad2] text-xs font-medium">⑥ 数据闭环</div>
+                  <div class="text-[11px] text-gray-500 mt-1">SQLite · 仪表盘 KPI</div>
+                </div>
+              </div>
+            </div>
+            <div style="margin-bottom: 10px;"></div>
+            <h2 class="text-sm font-semibold tracking-tight text-white mb-4">适用场景</h2>
+            <div class="space-y-3 mb-8">
+              <div class="flex items-start gap-3 bg-[#1a1a1e] rounded-lg border border-gray-800 px-4 py-3">
+                <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-green-500/10 text-green-400 shrink-0 mt-0.5">资讯号</span>
+                <p class="text-sm text-gray-300">科技、财经、行业资讯类账号 — 高频追踪热点，AI 快速改写并定时推送，抢占流量窗口。</p>
+              </div>
+              <div class="flex items-start gap-3 bg-[#1a1a1e] rounded-lg border border-gray-800 px-4 py-3">
+                <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-[#5e6ad2]/10 text-[#5e6ad2] shrink-0 mt-0.5">矩阵号</span>
+                <p class="text-sm text-gray-300">MCN 机构 / 自媒体工作室 — 一套系统管理数十个垂直号，统一流水线配置，降低边际运营成本。</p>
+              </div>
+              <div class="flex items-start gap-3 bg-[#1a1a1e] rounded-lg border border-gray-800 px-4 py-3">
+                <span class="inline-flex items-center font-medium text-xs rounded-md px-2 py-0.5 bg-yellow-500/10 text-yellow-400 shrink-0 mt-0.5">企业号</span>
+                <p class="text-sm text-gray-300">品牌官方公众号 — 本地部署保障数据隐私，密钥加密存储，满足企业对内容安全与合规的要求。</p>
+              </div>
+            </div>
+            <div style="margin-bottom: 10px;"></div>
+            <div class="bg-[#232329] rounded-lg border border-gray-800 p-5">
+              <h2 class="text-sm font-semibold tracking-tight text-white mb-3">为什么选择本地一体化？</h2>
+              <ul class="space-y-2 text-sm text-gray-400">
+                <li class="flex items-start gap-2"><span class="text-[#5e6ad2] shrink-0">·</span><span><strong class="text-gray-300">数据不出本机</strong> — 账号凭证、文章草稿、运行日志均存储在本地 SQLite，无需上传至第三方 SaaS。</span></li>
+                <li class="flex items-start gap-2"><span class="text-[#5e6ad2] shrink-0">·</span><span><strong class="text-gray-300">灵活接入 AI</strong> — 支持 Ollama 本地模型与 OpenAI 等云端 API，按成本与质量自由切换。</span></li>
+                <li class="flex items-start gap-2"><span class="text-[#5e6ad2] shrink-0">·</span><span><strong class="text-gray-300">零订阅锁定</strong> — 一次部署长期使用，无按篇计费、无平台抽成，规模越大越划算。</span></li>
+                <li class="flex items-start gap-2"><span class="text-[#5e6ad2] shrink-0">·</span><span><strong class="text-gray-300">AI 助手随时操控</strong> — 右下角 AI 助手支持自然语言导航、启停任务与查看状态，降低上手门槛。</span></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- 状态栏 -->
+    <footer class="h-7 bg-[#1a1a1e] border-t border-gray-800 px-4 flex items-center justify-between text-[11px] text-gray-500 shrink-0">
+      <span>数据流: 采集 → 处理 → 发布 → SQLite 更新 → UI 刷新</span>
+      <span id="footer-runtime">Electron + Python · 本地一体化 · v1.0</span>
+    </footer>
+  </div>
+
+  <!-- AI Assistant (global overlay) -->
+  <div id="ai-backdrop" class="fixed inset-0 bg-black/40 z-40"></div>
+  <aside id="ai-panel" class="fixed top-0 right-0 h-full w-[380px] max-w-[92vw] bg-[#1a1a1e] border-l border-gray-800 z-50 flex flex-col shadow-2xl shadow-black/50">
+    <header class="flex items-center justify-between px-4 h-12 border-b border-gray-800 shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-lg bg-[#5e6ad2]/20 border border-[#5e6ad2]/30 flex items-center justify-center">
+          <svg class="w-4 h-4 text-[#5e6ad2]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z"/></svg>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-white">AI 助手</div>
+          <div class="text-[10px] text-gray-500">自然语言操控面板</div>
+        </div>
+      </div>
+      <button id="ai-close" type="button" class="w-8 h-8 rounded-lg text-gray-500 hover:text-white hover:bg-[#232329] transition-all flex items-center justify-center" aria-label="关闭">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div id="ai-messages" class="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
+      <div class="ai-msg flex gap-2.5">
+        <div class="w-6 h-6 rounded-lg bg-[#5e6ad2]/20 flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="w-3.5 h-3.5 text-[#5e6ad2]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="bg-[#232329] rounded-lg rounded-tl-sm px-3 py-2.5 text-sm text-gray-300 leading-relaxed">
+            你好！我是 AutoWeChat AI 助手。你可以用自然语言让我帮你导航页面、切换设置、启停开关或执行任务。试试下面的快捷指令，或直接输入你的需求。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="ai-chips" class="px-4 pb-2 flex flex-wrap gap-1.5 shrink-0">
+      <button type="button" class="ai-chip text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 text-gray-400" data-prompt="打开任务监控">任务监控</button>
+      <button type="button" class="ai-chip text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 text-gray-400" data-prompt="开始任务">开始任务</button>
+      <button type="button" class="ai-chip text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 text-gray-400" data-prompt="打开定时任务设置">定时任务</button>
+      <button type="button" class="ai-chip text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 text-gray-400" data-prompt="当前状态">当前状态</button>
+      <button type="button" class="ai-chip text-[11px] px-2.5 py-1 rounded-lg border border-gray-700 text-gray-400" data-prompt="清空日志">清空日志</button>
+    </div>
+
+    <footer class="p-4 border-t border-gray-800 shrink-0">
+      <form id="ai-form" class="flex gap-2">
+        <input id="ai-input" type="text" placeholder="输入指令，如：打开设置、关闭 RSS…" autocomplete="off"
+          class="flex-1 h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2] focus:ring-1 focus:ring-[#5e6ad2]/20" />
+        <button type="submit" id="ai-send" class="h-9 px-3 rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] transition-all shrink-0 flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"/></svg>
+        </button>
+      </form>
+      <p class="text-[10px] text-gray-600 mt-2 text-center">AI 助手 · 本地意图匹配 + API</p>
+    </footer>
+  </aside>
+
+  <button id="ai-fab" type="button" class="fixed bottom-6 right-6 z-30 w-14 h-14 rounded-full bg-[#5e6ad2] text-white shadow-lg shadow-[#5e6ad2]/25 flex items-center justify-center" aria-label="打开 AI 助手">
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z"/></svg>
+  </button>
+
+  <div id="article-panel-backdrop" class="fixed inset-0 bg-black/50 z-40"></div>
+  <aside id="article-detail-panel" class="fixed top-0 right-0 h-full w-full max-w-md bg-[#1a1a1e] border-l border-gray-800 z-50 flex flex-col shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-gray-800 shrink-0">
+      <h2 class="text-sm font-semibold text-white">文章流水线详情</h2>
+      <button id="article-panel-close" type="button" class="text-gray-500 hover:text-white text-xl leading-none">&times;</button>
+    </div>
+    <div id="article-panel-body" class="flex-1 overflow-y-auto p-5 space-y-4"></div>
+  </aside>
+
+  <!-- 流水线编辑弹窗 -->
+  <div id="profile-modal-backdrop" class="fixed inset-0 bg-black/50 z-40 hidden"></div>
+  <div id="profile-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 w-full max-w-md max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800 shrink-0">
+        <h2 id="profile-modal-title" class="text-sm font-semibold text-white">新建流水线</h2>
+        <button id="profile-modal-close" type="button" class="text-gray-500 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="profile-form" class="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
+        <input type="hidden" id="profile-id" value="" />
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">名称 <span class="text-red-400">*</span></label>
+          <input id="profile-name" type="text" required placeholder="科技早报" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2]" />
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">目标账号 <span class="text-red-400">*</span></label>
+          <select id="profile-account" required class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+            <option value="">请选择公众号</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">RSS 订阅（每行一个，留空则用全局配置）</label>
+          <textarea id="profile-rss-feeds" rows="2" placeholder="https://example.com/feed.xml" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2] font-mono text-xs"></textarea>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">爬虫 URL（每行一个，留空则用全局配置）</label>
+          <textarea id="profile-crawl-urls" rows="2" placeholder="https://example.com/news" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2] font-mono text-xs"></textarea>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">定时运行</label>
+          <select id="profile-schedule-preset" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+            <option value="">不定时</option>
+            <option value="0 6 * * *">每天 6:00</option>
+            <option value="0 8 * * *">每天 8:00</option>
+            <option value="0 9 * * *">每天 9:00</option>
+            <option value="0 12 * * *">每天 12:00</option>
+            <option value="0 18 * * *">每天 18:00</option>
+            <option value="0 21 * * *">每天 21:00</option>
+            <option value="0 8 * * 1-5">工作日 8:00</option>
+            <option value="0 12 * * 1-5">工作日 12:00</option>
+            <option value="0 18 * * 1-5">工作日 18:00</option>
+            <option value="0 8 * * 1">每周一 8:00</option>
+            <option value="0 9 * * 1">每周一 9:00</option>
+            <option value="custom">自定义 Cron…</option>
+          </select>
+          <div id="profile-schedule-custom-wrap" class="hidden mt-2">
+            <input id="profile-schedule-cron-custom" type="text" placeholder="0 8 * * *" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm font-mono placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2]" />
+            <p class="text-[10px] text-gray-600 mt-1">高级：5 段 Cron 表达式，如 0 8 * * * 表示每天 8:00</p>
+          </div>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">LLM Prompt 覆盖（可选）</label>
+          <textarea id="profile-prompt-override" rows="2" placeholder="请将文章改写为科技类公众号风格…" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2]"></textarea>
+        </div>
+        <div class="border-t border-gray-800 pt-3">
+          <h3 class="text-xs font-semibold text-gray-400 mb-2">文末增强覆盖（留空则用全局默认）</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-gray-500 block mb-1">关注卡片</label>
+              <select id="profile-footer-follow" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                <option value="">跟随全局</option>
+                <option value="1">启用</option>
+                <option value="0">关闭</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-500 block mb-1">思维导图</label>
+              <select id="profile-footer-mindmap" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                <option value="">跟随全局</option>
+                <option value="1">启用</option>
+                <option value="0">关闭</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="text-xs text-gray-500 block mb-1">卡片风格覆盖</label>
+              <select id="profile-footer-card-style" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+                <option value="">跟随全局</option>
+                <option value="simple">简约</option>
+                <option value="business">商务</option>
+                <option value="lively">活泼</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <label class="text-xs text-gray-500">启用</label>
+          <button type="button" id="profile-enabled-toggle" class="toggle-btn w-10 h-5 rounded-full bg-[#5e6ad2] relative transition-all duration-200" data-on="true">
+            <span class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-all duration-200 translate-x-5"></span>
+          </button>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="profile-modal-cancel" class="h-9 px-4 text-sm rounded-lg border border-gray-700 text-gray-300 hover:bg-[#232329]">取消</button>
+          <button type="submit" class="h-9 px-4 text-sm rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2]">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 文章预览弹窗 -->
+  <div id="article-preview-backdrop" class="fixed inset-0 bg-black/50 z-40 hidden"></div>
+  <div id="article-preview-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-gray-800 shrink-0">
+        <h2 id="article-preview-title" class="text-sm font-semibold text-white truncate pr-4">文章预览</h2>
+        <button id="article-preview-close" type="button" class="text-gray-500 hover:text-white text-xl leading-none shrink-0">&times;</button>
+      </div>
+      <div id="article-preview-body" class="flex-1 overflow-y-auto p-5 min-h-0"></div>
+    </div>
+  </div>
+
+  <!-- 添加/编辑账号弹窗 -->
+  <div id="account-modal-backdrop" class="fixed inset-0 bg-black/50 z-40 hidden"></div>
+  <div id="account-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 hidden" role="dialog" aria-modal="true" aria-labelledby="account-form-title">
+    <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-gray-800 shrink-0">
+        <div class="min-w-0">
+          <h2 id="account-form-title" class="text-sm font-semibold tracking-tight text-white">添加账号</h2>
+          <p class="text-xs text-gray-500 mt-0.5">填写凭证与可选素材，保存后即可用于流水线发布</p>
+        </div>
+        <button id="account-modal-close" type="button" class="text-gray-500 hover:text-white text-xl leading-none shrink-0 ml-4" aria-label="关闭">&times;</button>
+      </div>
+      <form id="account-form" class="flex flex-col flex-1 min-h-0">
+        <input type="hidden" id="account-edit-id" value="" />
+        <div id="account-form-body" class="flex-1 overflow-y-auto p-5 sm:p-6 min-h-0">
+          <div class="text-sm text-gray-500">表单加载中…</div>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-3 px-5 py-4 border-t border-gray-800 shrink-0 bg-[#1a1a1e] rounded-b-lg">
+          <span class="account-test-status text-xs shrink-0 min-w-0 mr-auto"></span>
+          <button type="button" id="account-test-btn" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200">测试连接</button>
+          <button type="button" id="account-form-cancel" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#1a1a1e] text-white border border-gray-700 hover:bg-[#232329] transition-all duration-200">取消</button>
+          <button type="submit" id="account-form-submit" class="h-9 px-4 text-sm font-medium rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2] transition-all duration-200">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 文章编辑/新建弹窗 -->
+  <div id="article-edit-backdrop" class="fixed inset-0 bg-black/50 z-40 hidden"></div>
+  <div id="article-edit-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-[#1a1a1e] rounded-lg border border-gray-800 w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-gray-800 shrink-0">
+        <h2 id="article-edit-title" class="text-sm font-semibold text-white">编辑文章</h2>
+        <button id="article-edit-close" type="button" class="text-gray-500 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="article-edit-form" class="flex-1 overflow-y-auto p-5 space-y-4 min-h-0">
+        <input type="hidden" id="article-edit-id" value="" />
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">标题 <span class="text-red-400">*</span></label>
+          <input id="article-edit-name" type="text" required placeholder="文章标题" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="text-xs text-gray-500 block mb-1.5">状态</label>
+            <select id="article-edit-status" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+              <option value="draft">草稿</option>
+              <option value="collected">已采集</option>
+              <option value="generated">AI 改写完成</option>
+              <option value="quality_passed">质检通过</option>
+              <option value="published">已发布</option>
+              <option value="blocked">敏感词拦截</option>
+              <option value="failed">失败</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs text-gray-500 block mb-1.5">关联账号</label>
+            <select id="article-edit-account" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm focus:outline-none focus:border-[#5e6ad2]">
+              <option value="">无</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">摘要（可选）</label>
+          <input id="article-edit-summary" type="text" placeholder="简短摘要" class="w-full h-9 px-3 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2]" />
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1.5">正文（Markdown 或 HTML）</label>
+          <textarea id="article-edit-content" rows="12" placeholder="在此输入文章内容…" class="w-full px-3 py-2 bg-[#0e0e10] rounded-lg border border-gray-800 text-white text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#5e6ad2] font-mono text-xs"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 shrink-0">
+          <button type="button" id="article-edit-cancel" class="h-9 px-4 text-sm rounded-lg border border-gray-700 text-gray-300 hover:bg-[#232329]">取消</button>
+          <button type="submit" class="h-9 px-4 text-sm rounded-lg bg-[#5e6ad2] text-white hover:bg-[#6b7bf2]">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Panel & settings tab navigation (UI shell)
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const panel = btn.dataset.panel;
+        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-' + panel).classList.add('active');
+        document.dispatchEvent(new CustomEvent('app:panel-change', { detail: { panel } }));
+      });
+    });
+
+    document.querySelectorAll('[data-settings-tab]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const id = tab.dataset.settingsTab;
+        document.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.settings-pane').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById('settings-' + id).classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('.toggle-btn[data-target]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const on = btn.classList.toggle('on');
+        btn.setAttribute('aria-pressed', on);
+        const target = document.getElementById(btn.dataset.target);
+        if (target) target.classList.toggle('disabled', !on);
+      });
+    });
+
+    document.querySelectorAll('.model-env-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const model = btn.dataset.model;
+        const env = btn.dataset.env;
+        const body = btn.closest('[id$="-model-body"]');
+        if (!body) return;
+        btn.parentElement.querySelectorAll('.model-env-btn').forEach(b => {
+          b.classList.remove('bg-[#232329]', 'text-white', 'border-[#5e6ad2]');
+          b.classList.add('text-gray-400', 'border-transparent');
+        });
+        btn.classList.add('bg-[#232329]', 'text-white', 'border-[#5e6ad2]');
+        btn.classList.remove('text-gray-400', 'border-transparent');
+        body.querySelectorAll('.' + model + '-local-fields').forEach(el => el.classList.toggle('hidden', env !== 'local'));
+        body.querySelectorAll('.' + model + '-cloud-fields').forEach(el => el.classList.toggle('hidden', env !== 'cloud'));
+      });
+    });
+  </script>
+  <script src="js/activation-public-key.js"></script>
+  <script src="js/activation.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/model-catalog-ui.js"></script>
+  <script src="js/collection-sources-ui.js"></script>
+  <script src="js/app-controller.js"></script>
+</body>
+</html>

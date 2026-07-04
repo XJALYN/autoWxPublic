@@ -1,0 +1,41 @@
+{
+  "name": "autowechat-desktop",
+  "version": "1.0.0",
+  "description": "WeChat Official Account automation desktop app",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "dev": "node scripts/start.js --dev",
+    "backend": ".venv/bin/python -m backend.main",
+    "build:css": "tailwindcss -i ./app/css/input.css -o ./app/css/tailwind.css --minify",
+    "test": "AUTOWECHAT_TEST=1 .venv/bin/python -m pytest tests/ -v",
+    "test:integration": "AUTOWECHAT_TEST=1 .venv/bin/python scripts/integration_test.py",
+    "activation:keys": "node scripts/generate-activation-keys.js",
+    "activation:code": "node scripts/generate-activation-code.js",
+    "activation:tool": "node scripts/open-activation-tool.js",
+    "postinstall": "node scripts/setup-python.js"
+  },
+  "devDependencies": {
+    "electron": "^28.2.0",
+    "tailwindcss": "^3.4.17"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "build": {
+    "appId": "com.autowechat.desktop",
+    "productName": "AutoWeChat",
+    "directories": {
+      "buildResources": "build"
+    },
+    "mac": {
+      "icon": "build/icons/icon.icns"
+    },
+    "win": {
+      "icon": "build/icons/icon.ico"
+    },
+    "linux": {
+      "icon": "build/icons/png"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# AutoWeChat data (local)
+data/
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+*.db
+.env
+
+# Activation private key (never commit)
+keys/activation-private.pem
